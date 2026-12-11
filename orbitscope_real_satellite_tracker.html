@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#07111f">
+<title>OrbitScope — Real Satellite Tracker</title>
+<style>
+:root{color-scheme:dark;--bg:#07111f;--panel:#101e30;--panel2:#14253a;--line:#263a52;--text:#eaf4ff;--muted:#91a7bf;--cyan:#65e6ff;--green:#63e6a4;--orange:#ffc36b;--red:#ff7e87}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 50% -10%,#16314d 0,#07111f 48%);color:var(--text);font:14px system-ui,-apple-system,Segoe UI,sans-serif}
+header{padding:18px 16px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;max-width:980px;margin:auto}
+.brand{font-weight:850;letter-spacing:.08em;font-size:17px}.brand span{color:var(--cyan)}.sub{color:var(--muted);font-size:11px;margin-top:3px}
+.pill{border:1px solid var(--line);border-radius:30px;padding:6px 10px;color:var(--green);font-size:11px;white-space:nowrap}
+main{max-width:980px;margin:auto;padding:0 12px 30px;display:grid;gap:12px}
+.panel{background:linear-gradient(145deg,rgba(20,37,58,.96),rgba(11,25,42,.96));border:1px solid var(--line);border-radius:18px;padding:14px;box-shadow:0 10px 35px #0003}
+h2{font-size:14px;margin:0 0 12px;letter-spacing:.03em}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>*{min-width:0}
+button,select,input{font:inherit;color:var(--text);background:#0a1727;border:1px solid #304760;border-radius:11px;padding:10px 11px}
+button{cursor:pointer;font-weight:650}button.primary{background:linear-gradient(135deg,#1a7894,#2256a2);border-color:#3b9db9}button:disabled{opacity:.5;cursor:wait}
+input{width:100%;min-width:0}select{flex:1;min-width:145px}label{color:var(--muted);font-size:11px;display:block;margin:0 0 5px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:9px}.field{min-width:0}
+.status{font-size:12px;color:var(--muted);line-height:1.5;margin-top:10px;overflow-wrap:anywhere}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.stat{background:#0a1828;border:1px solid var(--line);border-radius:12px;padding:10px}.stat b{font-size:20px;display:block}.stat small{color:var(--muted);font-size:10px}
+.radar-wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:center}
+canvas{width:100%;height:auto;display:block;max-width:390px;margin:auto}
+.legend{font-size:11px;color:var(--muted);line-height:1.8}.dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;background:var(--cyan)}
+.filters{display:flex;gap:7px;flex-wrap:wrap}.filters button{font-size:11px;padding:7px 10px;border-radius:20px;background:#0b1929}.filters button.active{border-color:var(--cyan);color:var(--cyan);background:#123044}
+.list{display:grid;gap:7px;max-height:380px;overflow:auto}.sat{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#0a1828;border:1px solid #20364e;border-radius:12px;padding:10px}.sat strong{font-size:12px;display:block}.sat small{font-size:10px;color:var(--muted)}.sat .right{text-align:right;white-space:nowrap}.elev{color:var(--green);font-weight:750;font-size:13px}
+.note{font-size:11px;color:var(--muted);line-height:1.55}.warn{color:var(--orange)}.error{color:var(--red)}
+footer{max-width:980px;margin:auto;padding:0 16px 24px;color:#7289a2;font-size:10px;line-height:1.5}
+@media(max-width:580px){.radar-wrap{grid-template-columns:1fr}.radar-wrap canvas{max-width:330px}.grid2{grid-template-columns:1fr 1fr}.stats{gap:6px}.stat{padding:8px}.stat b{font-size:18px}}
+</style>
+</head>
+<body>
+<header><div><div class="brand">ORBIT<span>SCOPE</span></div><div class="sub">LIVE ORBITAL POSITION • SGP4 / OMM</div></div><div class="pill" id="livePill">● MENUNGGU DATA</div></header>
+<main>
+<section class="panel">
+<h2>LOKASI PENGAMAT</h2>
+<div class="grid2">
+ <div class="field"><label>LATITUDE (°)</label><input id="lat" type="number" step="any" placeholder="-7.5"></div>
+ <div class="field"><label>LONGITUDE (°)</label><input id="lon" type="number" step="any" placeholder="110.4"></div>
+</div>
+<div class="row" style="margin-top:9px"><button class="primary" id="gpsBtn">◎ Gunakan GPS</button><button id="applyLoc">Terapkan koordinat</button></div>
+<div class="status" id="locStatus">Masukkan koordinat atau izinkan GPS. Lokasi tidak diisi otomatis.</div>
+</section>
+
+<section class="panel">
+<h2>SUMBER DATA ORBIT</h2>
+<div class="row">
+<select id="group">
+<option value="STATIONS">Stasiun antariksa (ISS + Tiangong)</option>
+<option value="STARLINK">Starlink</option>
+<option value="ACTIVE">Semua satelit aktif (beban besar)</option>
+</select>
+<button class="primary" id="loadBtn">Ambil data nyata</button>
+</div>
+<div class="status" id="dataStatus">Belum ada data. Koneksi internet diperlukan untuk mengambil elemen orbit dari CelesTrak.</div>
+<div class="note warn" style="margin-top:7px">Data orbit CelesTrak disimpan lokal dan tidak diminta ulang lebih sering dari 2 jam. Posisi dihitung ulang setiap 4 detik.</div>
+</section>
+
+<section class="panel">
+<div class="stats">
+ <div class="stat"><b id="countVisible">0</b><small>DI ATAS HORIZON</small></div>
+ <div class="stat"><b id="countLoaded">0</b><small>DATA DIMUAT</small></div>
+ <div class="stat"><b id="clock">--:--:--</b><small>UTC</small></div>
+</div>
+</section>
+
+<section class="panel">
+<h2>RADAR LANGIT 360°</h2>
+<div class="radar-wrap">
+ <canvas id="radar" width="640" height="640"></canvas>
+ <div><div class="legend">
+ <div><span class="dot"></span>Satellit di atas horizon</div>
+ <div>Lingkaran luar = 0° elevasi</div>
+ <div>Lingkaran tengah = 45° elevasi</div>
+ <div>Titik pusat = tepat di atas kepala</div>
+ <p id="radarInfo">Radar menunggu koordinat dan data orbit.</p>
+ </div></div>
+</div>
+</section>
+
+<section class="panel">
+<h2>SATELIT TERLIHAT</h2>
+<div class="filters">
+ <button class="active" data-filter="all">Semua</button>
+ <button data-filter="ISS">ISS</button>
+ <button data-filter="TIANGONG">Tiangong</button>
+ <button data-filter="STARLINK">Starlink</button>
+ <button data-filter="other">Lainnya</button>
+</div>
+<div class="status" id="listStatus">Belum ada hasil perhitungan.</div>
+<div class="list" id="satList"></div>
+</section>
+
+<section class="panel">
+<h2>DIAGNOSTIK</h2>
+<div class="note" id="diag">Aplikasi ini menggunakan elemen orbit OMM dari CelesTrak dan propagasi SGP4 melalui satellite.js. Tidak ada titik satelit buatan/demo.</div>
+</section>
+</main>
+<footer>OrbitScope • HTML + JavaScript • Perhitungan posisi adalah prediksi orbit, bukan pengamatan visual langsung. Akurasi bergantung pada umur elemen orbit, kualitas data, waktu perangkat, dan koordinat pengamat.</footer>
+<script type="module">
+import * as satellite from "https://esm.sh/satellite.js@7.2.0";
+
+const $=id=>document.getElementById(id);
+let observer=null, records=[], positions=[], activeFilter="all", lastTick=0, tickTimer=null;
+const CACHE_PREFIX="orbitscope_omm_";
+const TWO_HOURS=2*60*60*1000;
+const fmt=(n,d=1)=>Number(n).toFixed(d);
+function setStatus(id,msg,cls=""){const el=$(id);el.textContent=msg;el.className="status "+cls}
+function parseCSV(text){
+ const rows=[];let row=[],cell="",quoted=false;
+ for(let i=0;i<text.length;i++){const c=text[i];
+  if(c==='"'){if(quoted&&text[i+1]==='"'){cell+='"';i++}else quoted=!quoted}
+  else if(c===','&&!quoted){row.push(cell);cell=""}
+  else if((c==='\n'||c==='\r')&&!quoted){if(c==='\r'&&text[i+1]==='\n')i++;row.push(cell);if(row.some(x=>x.trim()))rows.push(row);row=[];cell=""}
+  else cell+=c;
+ }
+ if(cell.length||row.length){row.push(cell);rows.push(row)}
+ if(rows.length<2)return [];
+ const headers=rows.shift().map(x=>x.trim());
+ return rows.map(r=>{const o={};headers.forEach((h,i)=>{let v=(r[i]??"").trim();if(v!==""&&["MEAN_MOTION","ECCENTRICITY","INCLINATION","RA_OF_ASC_NODE","ARG_OF_PERICENTER","MEAN_ANOMALY","EPHEMERIS_TYPE","NORAD_CAT_ID","ELEMENT_SET_NO","REV_AT_EPOCH","BSTAR","MEAN_MOTION_DOT","MEAN_MOTION_DDOT"].includes(h)){const n=Number(v);if(Number.isFinite(n))v=n}o[h]=v});return o}).filter(o=>o.OBJECT_NAME&&o.EPOCH&&o.MEAN_MOTION);
+}
+function getCache(group){try{const c=JSON.parse(localStorage.getItem(CACHE_PREFIX+group)||"null");return c&&Array.isArray(c.data)?c:null}catch{return null}}
+function saveCache(group,data){try{localStorage.setItem(CACHE_PREFIX+group,JSON.stringify({savedAt:Date.now(),data}))}catch(e){setStatus("dataStatus","Data berhasil dimuat, tetapi penyimpanan lokal penuh. "+e.message,"warn")}}
+async function loadData(){
+ const group=$("group").value, cached=getCache(group), now=Date.now();
+ if(cached&&now-cached.savedAt<TWO_HOURS){useData(cached.data,group);setStatus("dataStatus",`Memakai cache lokal ${new Date(cached.savedAt).toLocaleString("id-ID")}. CelesTrak tidak diminta ulang.`);return}
+ $("loadBtn").disabled=true;$("loadBtn").textContent="Mengambil…";
+ setStatus("dataStatus","Menghubungi CelesTrak…");
+ const url=`https://celestrak.org/NORAD/elements/gp.php?GROUP=${encodeURIComponent(group)}&FORMAT=CSV`;
+ try{
+  const res=await fetch(url,{cache:"no-store"});
+  if(!res.ok){let body="";try{body=(await res.text()).slice(0,220)}catch{};throw new Error(`HTTP ${res.status}. ${body||"Permintaan ditolak."}`)}
+  const csv=await res.text(), data=parseCSV(csv);
+  if(!data.length)throw new Error("Respons diterima, tetapi format CSV tidak berisi elemen orbit yang dapat dipakai.");
+  saveCache(group,data);useData(data,group);
+  setStatus("dataStatus",`${data.length.toLocaleString("id-ID")} elemen OMM nyata berhasil dimuat dari CelesTrak. Disimpan lokal untuk 2 jam berikutnya.`);
+ }catch(err){
+  if(cached){useData(cached.data,group);setStatus("dataStatus",`Gagal mengambil data baru (${err.message}). Memakai cache lama dari ${new Date(cached.savedAt).toLocaleString("id-ID")}.`,"warn")}
+  else setStatus("dataStatus",`GAGAL: ${err.message} Jika muncul masalah CORS, buka file lewat hosting HTTPS; jangan gunakan data demo.`,"error");
+  $("diag").textContent="Diagnostik: "+err.message;
+ }finally{$("loadBtn").disabled=false;$("loadBtn").textContent="Ambil data nyata"}
+}
+function useData(data,group){
+ records=[];
+ for(const omm of data){try{const satrec=satellite.json2satrec(omm);if(satrec&&satrec.error===0)records.push({name:String(omm.OBJECT_NAME),id:String(omm.NORAD_CAT_ID??""),omm,satrec,kind:classify(omm.OBJECT_NAME)})}catch{}}
+ $("countLoaded").textContent=records.length.toLocaleString("id-ID");
+ $("livePill").textContent="● DATA ORBIT SIAP";$("livePill").style.color="var(--green)";
+ $("diag").textContent=`Dataset ${group}; ${records.length} satrec valid; sumber CelesTrak GP / OMM CSV; propagator satellite.js SGP4.`;
+ if(observer)calculate();
+}
+function classify(name){const n=name.toUpperCase();if(n.includes("ISS")||n.includes("ZARYA"))return "ISS";if(n.includes("TIANHE")||n.includes("TIANGONG")||n.includes("CSS"))return "TIANGONG";if(n.includes("STARLINK"))return "STARLINK";return "other"}
+function setObserver(lat,lon,source){
+ if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180){setStatus("locStatus","Koordinat tidak valid. Latitude -90…90, longitude -180…180.","error");return}
+ observer={lat,lon};$("lat").value=lat;$("lon").value=lon;
+ setStatus("locStatus",`Lokasi aktif: ${lat.toFixed(5)}°, ${lon.toFixed(5)}° (${source}).`);
+ $("radarInfo").textContent="Lokasi pengamat siap. Menunggu kalkulasi satelit.";
+ if(records.length)calculate();
+}
+$("applyLoc").onclick=()=>setObserver(Number($("lat").value),Number($("lon").value),"manual");
+$("gpsBtn").onclick=()=>{
+ if(!navigator.geolocation){setStatus("locStatus","Browser ini tidak mendukung GPS.","error");return}
+ $("gpsBtn").disabled=true;setStatus("locStatus","Meminta izin lokasi dari browser…");
+ navigator.geolocation.getCurrentPosition(p=>{setObserver(p.coords.latitude,p.coords.longitude,"GPS browser");$("gpsBtn").disabled=false},e=>{setStatus("locStatus","GPS gagal: "+e.message+". Pastikan izin lokasi aktif dan halaman dibuka lewat HTTPS.","error");$("gpsBtn").disabled=false},{enableHighAccuracy:true,timeout:15000,maximumAge:60000});
+};
+$("loadBtn").onclick=loadData;
+document.querySelectorAll("[data-filter]").forEach(b=>b.onclick=()=>{document.querySelectorAll("[data-filter]").forEach(x=>x.classList.remove("active"));b.classList.add("active");activeFilter=b.dataset.filter;renderList()});
+function calculate(){
+ if(!observer||!records.length)return;
+ const now=new Date(), gmst=satellite.gstime(now);
+ const obs={longitude:satellite.degreesToRadians(observer.lon),latitude:satellite.degreesToRadians(observer.lat),height:0};
+ positions=[];
+ for(const r of records){
+  try{
+   const pv=satellite.propagate(r.satrec,now);if(!pv||!pv.position)continue;
+   const ecf=satellite.eciToEcf(pv.position,gmst);
+   const look=satellite.ecfToLookAngles(obs,ecf);
+   const az=satellite.radiansToDegrees(look.azimuth),el=satellite.radiansToDegrees(look.elevation);
+   if(el>=0)positions.push({...r,az:(az+360)%360,el,range:look.rangeSat});
+  }catch{}
+ }
+ positions.sort((a,b)=>b.el-a.el);
+ $("countVisible").textContent=positions.length.toLocaleString("id-ID");
+ $("clock").textContent=now.toISOString().slice(11,19);
+ $("livePill").textContent="● LIVE • 4 DETIK";
+ $("radarInfo").textContent=`${positions.length} objek berada di atas horizon pada ${now.toLocaleTimeString("id-ID")}.`;
+ drawRadar();renderList();lastTick=Date.now();
+}
+function drawRadar(){
+ const c=$("radar"),ctx=c.getContext("2d"),w=c.width,cx=w/2,cy=w/2,R=275;
+ ctx.clearRect(0,0,w,w);
+ ctx.save();ctx.translate(cx,cy);
+ const grad=ctx.createRadialGradient(0,0,10,0,0,R);grad.addColorStop(0,"#14334a");grad.addColorStop(1,"#081726");
+ ctx.fillStyle=grad;ctx.beginPath();ctx.arc(0,0,R,0,Math.PI*2);ctx.fill();
+ ctx.strokeStyle="#2b5970";ctx.lineWidth=2;
+ [R,R*.66,R*.33].forEach((r,i)=>{ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.stroke();ctx.fillStyle="#88a8c2";ctx.font="17px system-ui";ctx.fillText(["0°","30°","60°"][i],5,-r+20)});
+ for(let a=0;a<360;a+=30){const rad=(a-90)*Math.PI/180;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(Math.cos(rad)*R,Math.sin(rad)*R);ctx.strokeStyle="#1d3d55";ctx.lineWidth=1;ctx.stroke()}
+ ctx.fillStyle="#d6f6ff";ctx.font="bold 19px system-ui";ctx.textAlign="center";ctx.fillText("N",0,-R-12);ctx.fillText("S",0,R+25);ctx.fillText("W",-R-18,6);ctx.fillText("E",R+18,6);
+ ctx.fillStyle="#65e6ff";ctx.beginPath();ctx.arc(0,0,5,0,Math.PI*2);ctx.fill();
+ for(const p of positions){const rad=(p.az-90)*Math.PI/180,rr=R*(1-p.el/90),x=Math.cos(rad)*rr,y=Math.sin(rad)*rr;
+  const col=p.kind==="ISS"?"#ffc36b":p.kind==="TIANGONG"?"#c69cff":p.kind==="STARLINK"?"#65e6ff":"#63e6a4";
+  ctx.fillStyle=col;ctx.shadowColor=col;ctx.shadowBlur=10;ctx.beginPath();ctx.arc(x,y,p.kind==="ISS"?7:4,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;
+ }
+ ctx.restore();
+}
+function renderList(){
+ const filtered=positions.filter(p=>activeFilter==="all"||p.kind===activeFilter);
+ const shown=filtered.slice(0,120);
+ $("listStatus").textContent=filtered.length?`${filtered.length} satelit di atas horizon${filtered.length>120?" • menampilkan 120 elevasi tertinggi":""}.`:"Tidak ada satelit pada filter ini yang sedang berada di atas horizon.";
+ $("satList").innerHTML="";
+ for(const p of shown){const el=document.createElement("div");el.className="sat";
+  const left=document.createElement("div"),right=document.createElement("div");right.className="right";
+  const name=document.createElement("strong");name.textContent=p.name;
+  const meta=document.createElement("small");meta.textContent=`NORAD ${p.id||"—"} • ${p.kind}`;
+  left.append(name,meta);
+  const elev=document.createElement("div");elev.className="elev";elev.textContent=fmt(p.el,1)+"°";
+  const details=document.createElement("small");details.textContent=`Az ${fmt(p.az,1)}° • ${fmt(p.range,0)} km`;
+  right.append(elev,details);el.append(left,right);$("satList").append(el);
+ }
+}
+function drawEmpty(){const c=$("radar"),ctx=c.getContext("2d");ctx.clearRect(0,0,640,640);ctx.fillStyle="#0b1c2c";ctx.beginPath();ctx.arc(320,320,275,0,Math.PI*2);ctx.fill();ctx.strokeStyle="#2b5970";for(let r of [275,183,91]){ctx.beginPath();ctx.arc(320,320,r,0,Math.PI*2);ctx.stroke()}ctx.fillStyle="#91a7bf";ctx.font="18px system-ui";ctx.textAlign="center";ctx.fillText("MASUKKAN LOKASI + DATA ORBIT",320,325)}
+drawEmpty();
+tickTimer=setInterval(()=>{if(observer&&records.length)calculate();else $("clock").textContent=new Date().toISOString().slice(11,19)},4000);
+</script>
+</body>
+</html>
